@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Studio Pulse — YouTube Analytics</title>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <style>
+    :root {
+      --bg: #0b0b0e;
+      --card: rgba(255, 253, 208, 0.06);
+      --border: rgba(255, 253, 208, 0.14);
+      --cream: #FFFDD0;
+      --muted: #b8b59c;
+      --accent: #E30613;
+      --accent-dark: #AD0042;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body {
+      background: radial-gradient(circle at top right, #23060c, var(--bg) 55%);
+      color: var(--cream);
+      min-height: 100vh;
+      padding: 20px;
+    }
+    .container { max-width: 960px; margin: 0 auto; }
+    .glass {
+      background: var(--card);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 20px;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    h1 { font-size: 1.4rem; letter-spacing: -0.02em; }
+    .badge {
+      display: inline-block;
+      background: linear-gradient(135deg, var(--accent), var(--accent-dark));
+      color: #fff;
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+      margin-left: 8px;
+      vertical-align: middle;
+    }
+    .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    input, select, button {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid var(--border);
+      color: var(--cream);
+      padding: 10px 14px;
+      border-radius: 12px;
+      font-size: 0.9rem;
+      outline: none;
+    }
+    input { width: 260px; }
+    button {
+      background: linear-gradient(135deg, var(--accent), var(--accent-dark));
+      border: none;
+      color: #fff;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { opacity: 0.92; }
+    button.secondary { background: rgba(255,255,255,0.1); color: var(--cream); }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+    .stat-label { color: var(--muted); font-size: 0.82rem; margin-bottom: 6px; }
+    .stat-value { font-size: 1.7rem; font-weight: 700; }
+    .channel-bar {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+    .channel-bar img { width: 54px; height: 54px; border-radius: 50%; border: 2px solid var(--accent); }
+    .chart-box { margin-bottom: 20px; }
+    .bars {
+      display: flex;
+      align-items: flex-end;
+      gap: 4px;
+      height: 150px;
+      padding-top: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    .bar {
+      flex: 1;
+      background: linear-gradient(180deg, var(--accent), var(--accent-dark));
+      border-radius: 4px 4px 0 0;
+      min-height: 4px;
+      position: relative;
+      transition: height 0.3s ease;
+    }
+    .bar:hover::after {
+      content: attr(data-tip);
+      position: absolute;
+      bottom: 105%;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #141419;
+      border: 1px solid var(--border);
+      padding: 4px 8px;
+      border-radius: 6px;
+      font-size: 0.72rem;
+      white-space: nowrap;
+      z-index: 10;
+    }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); font-size: 0.88rem; }
+    th { color: var(--muted); font-weight: 600; }
+    .video-cell { display: flex; align-items: center; gap: 10px; }
+    .video-cell img { width: 72px; height: 40px; object-fit: cover; border-radius: 6px; }
+    .hidden { display: none; }
+    .status { color: var(--muted); font-size: 0.85rem; margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="glass">
+      <div>
+        <h1>Studio Pulse <span class="badge">LIVE API</span></h1>
+        <p class="status" id="statusText">Paste your OAuth Client ID and connect your YouTube channel.</p>
+      </div>
+      <div class="controls">
+        <input id="clientIdInput" type="text" placeholder="Paste OAuth Client ID (.apps.googleusercontent.com)" />
+        <select id="daysSelect" onchange="if(accessToken) loadAllData()">
+          <option value="7">Last 7 Days</option>
+          <option value="28" selected>Last 28 Days</option>
+          <option value="90">Last 90 Days</option>
+        </select>
+        <button id="connectBtn" onclick="connectYouTube()">Connect YouTube</button>
+      </div>
+    </header>
+
+    <div id="dashboard" class="hidden">
+      <div class="glass channel-bar">
+        <img id="channelAvatar" src="" alt="Channel Avatar" />
+        <div>
+          <h2 id="channelTitle">Channel Name</h2>
+          <p class="status" id="channelSubtext">Lifetime Channel Overview</p>
+        </div>
+      </div>
+
+      <div class="grid">
+        <div class="glass">
+          <div class="stat-label">Lifetime Total Views</div>
+          <div class="stat-value" id="lifetimeViews">—</div>
+        </div>
+        <div class="glass">
+          <div class="stat-label">Subscribers</div>
+          <div class="stat-value" id="subscribers">—</div>
+        </div>
+        <div class="glass">
+          <div class="stat-label">Period Views</div>
+          <div class="stat-value" id="periodViews">—</div>
+        </div>
+        <div class="glass">
+          <div class="stat-label">Watch Time (Hours)</div>
+          <div class="stat-value" id="watchHours">—</div>
+        </div>
+      </div>
+
+      <div class="glass chart-box">
+        <div class="stat-label">Daily Views Trend (Hover bars for exact date & views)</div>
+        <div class="bars" id="dailyBars"></div>
+      </div>
+
+      <div class="glass">
+        <div class="stat-label">Top Videos in Selected Period</div>
+        <table>
+          <thead>
+            <tr>
+              <th>Video</th>
+              <th>Views</th>
+              <th>Watch Mins</th>
+              <th>Avg Duration</th>
+            </tr>
+          </thead>
+          <tbody id="videosTable"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let tokenClient;
+    let accessToken = null;
+    const savedClientId = localStorage.getItem('yt_oauth_client_id');
+    if (savedClientId) document.getElementById('clientIdInput').value = savedClientId;
+
+    function fmt(num) {
+      return Number(num || 0).toLocaleString();
+    }
+
+    function getDateStr(daysAgo) {
+      const d = new Date();
+      d.setDate(d.getDate() - daysAgo);
+      return d.toISOString().split('T')[0];
+    }
+
+    function connectYouTube() {
+      const clientId = document.getElementById('clientIdInput').value.trim();
+      if (!clientId) {
+        alert('Please paste your Google OAuth Client ID first.');
+        return;
+      }
+      localStorage.setItem('yt_oauth_client_id', clientId);
+
+      tokenClient = google.accounts.oauth2.initTokenClient({
+        client_id: clientId,
+        scope: 'https://www.googleapis.com/auth/yt-analytics.readonly https://www.googleapis.com/auth/youtube.readonly',
+        callback: (resp) => {
+          if (resp.error) {
+            document.getElementById('statusText').textContent = 'Auth error: ' + resp.error;
+            return;
+          }
+          accessToken = resp.access_token;
+          document.getElementById('statusText').textContent = 'Connected to YouTube Analytics API';
+          document.getElementById('connectBtn').textContent = 'Refresh Data';
+          loadAllData();
+        }
+      });
+
+      tokenClient.requestAccessToken({ prompt: accessToken ? '' : 'consent' });
+    }
+
+    async function apiGet(url) {
+      const res = await fetch(url, {
+        headers: { Authorization: 'Bearer ' + accessToken }
+      });
+      if (!res.ok) throw new Error(await res.text());
+      return res.json();
+    }
+
+    async function loadAllData() {
+      try {
+        document.getElementById('statusText').textContent = 'Fetching channel & Studio analytics...';
+        const days = Number(document.getElementById('daysSelect').value);
+        const endDate = getDateStr(0);
+        const startDate = getDateStr(days);
+
+        // 1. Channel Lifetime Stats (YouTube Data API v3)
+        const chData = await apiGet('https://www.googleapis.com/youtube/v3/channels?part=snippet,statistics&mine=true');
+        const ch = chData.items[0];
+        document.getElementById('channelTitle').textContent = ch.snippet.title;
+        document.getElementById('channelAvatar').src = ch.snippet.thumbnails.default.url;
+        document.getElementById('channelSubtext').textContent = `${fmt(ch.statistics.videoCount)} public videos published`;
+        document.getElementById('lifetimeViews').textContent = fmt(ch.statistics.viewCount);
+        document.getElementById('subscribers').textContent = fmt(ch.statistics.subscriberCount);
+
+        // 2. Daily Analytics (YouTube Analytics API)
+        const dailyUrl = `https://youtubeanalytics.googleapis.com/v2/reports?ids=channel==MINE&startDate=${startDate}&endDate=${endDate}&metrics=views,estimatedMinutesWatched,subscribersGained&dimensions=day&sort=day`;
+        const dailyData = await apiGet(dailyUrl);
+
+        let totalPeriodViews = 0;
+        let totalMins = 0;
+        const rows = dailyData.rows || [];
+        const maxViews = Math.max(...rows.map(r => r[1]), 1);
+        const barsEl = document.getElementById('dailyBars');
+        barsEl.innerHTML = '';
+
+        rows.forEach(row => {
+          const [date, views, mins] = row;
+          totalPeriodViews += views;
+          totalMins += mins;
+          const bar = document.createElement('div');
+          bar.className = 'bar';
+          bar.style.height = Math.max((views / maxViews) * 100, 3) + '%';
+          bar.setAttribute('data-tip', `${date}: ${fmt(views)} views`);
+          barsEl.appendChild(bar);
+        });
+
+        document.getElementById('periodViews').textContent = fmt(totalPeriodViews);
+        document.getElementById('watchHours').textContent = fmt(Math.round(totalMins / 60));
+
+        // 3. Top Videos Analytics (YouTube Analytics API + Data API for titles/thumbnails)
+        const topUrl = `https://youtubeanalytics.googleapis.com/v2/reports?ids=channel==MINE&startDate=${startDate}&endDate=${endDate}&metrics=views,estimatedMinutesWatched,averageViewDuration&dimensions=video&sort=-views&maxResults=10`;
+        const topData = await apiGet(topUrl);
+        const topRows = topData.rows || [];
+
+        const tbody = document.getElementById('videosTable');
+        tbody.innerHTML = '';
+
+        if (topRows.length > 0) {
+          const videoIds = topRows.map(r => r[0]).join(',');
+          const vidMeta = await apiGet(`https://www.googleapis.com/youtube/v3/videos?part=snippet&id=${videoIds}`);
+          const metaMap = {};
+          (vidMeta.items || []).forEach(v => metaMap[v.id] = v.snippet);
+
+          topRows.forEach(([vidId, views, mins, avgSec]) => {
+            const snippet = metaMap[vidId] || { title: vidId, thumbnails: { default: { url: '' } } };
+            const minsStr = `${Math.floor(avgSec / 60)}m ${Math.round(avgSec % 60)}s`;
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+              <td>
+                <div class="video-cell">
+                  <img src="${snippet.thumbnails.default.url}" alt="" />
+                  <span>${snippet.title}</span>
+                </div>
+              </td>
+              <td>${fmt(views)}</td>
+              <td>${fmt(mins)}</td>
+              <td>${minsStr}</td>
+            `;
+            tbody.appendChild(tr);
+          });
+        }
+
+        document.getElementById('dashboard').classList.remove('hidden');
+        document.getElementById('statusText').textContent = `Updated (${startDate} to ${endDate})`;
+      } catch (err) {
+        console.error(err);
+        document.getElementById('statusText').textContent = 'Error loading data — check browser console.';
+      }
+    }
+  </script>
+</body>
+</html>
